@@ -56,6 +56,12 @@ module.exports = async function handler(req, res) {
     // TEMP DIAGNOSTIC — surface the real Blob error (no secret leaked; we only
     // report whether a token was present and its prefix/length). Remove once
     // storage is confirmed working.
+    console.error('DIAG blob_put_failed:', String(err && err.message || err), {
+      annotTokenSet: process.env.ANNOT_BLOB_RW_TOKEN != null,
+      fallbackTokenSet: process.env.BLOB_READ_WRITE_TOKEN != null,
+      tokenLen: token ? token.length : 0,
+      tokenPrefix: token ? token.slice(0, 12) : null,
+    });
     return res.status(500).json({
       error: 'blob_put_failed',
       message: String(err && err.message || err),
