@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EEG Spike Annotator — PAV084</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #ffffff;
+    color: #111;
+    font-family: 'Courier New', monospace;
+    padding: 16px;
+    user-select: none;
+    min-height: 100vh;
+  }
+
+  #config-banner {
+    background: #fff8e6;
+    border: 1px solid #e6a800;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: #7a4800;
+    display: none;
+  }
+  #config-banner.visible { display: block; }
+  #config-banner code { background: #ffedb3; padding: 1px 4px; border-radius: 3px; }
+
+  #header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  #title { font-size: 15px; font-weight: bold; color: #111; }
+  #clip-label { display: none; }
+  #clip-info { font-size: 12px; color: #555; }
+
+  #progress-track {
+    height: 3px;
+    background: #ddd;
+    border-radius: 2px;
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  #progress-fill {
+    height: 100%;
+    background: #0066cc;
+    border-radius: 2px;
+    transition: width 0.15s;
+    width: 0%;
+  }
+
+  #canvas-wrap {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  canvas { display: block; }
+
+  #legend {
+    display: flex;
+    gap: 18px;
+    margin: 6px 0;
+    font-size: 11px;
+    color: #666;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .leg { display: flex; align-items: center; gap: 5px; }
+  .leg-swatch {
+    width: 12px; height: 12px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  #controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    background: #f0f0f0;
+    color: #222;
+    border: 1px solid #bbb;
+    padding: 7px 14px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    transition: background 0.1s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #e0e0e0; }
+  .btn:active { background: #ccc; }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn.primary { background: #0055aa; border-color: #0044aa; color: #fff; }
+  .btn.primary:hover { background: #0066cc; }
+
+  #spacer { flex: 1; }
+
+  #gain-label { font-size: 12px; color: #333; min-width: 80px; text-align: right; }
+  #ann-count  { font-size: 12px; color: #333; min-width: 70px; text-align: right; }
+
+  #status {
+    font-size: 11px;
+    color: #666;
+    margin-top: 8px;
+    min-height: 16px;
+  }
+
+  #keyboard-hint {
+    font-size: 13px;
+    color: #555;
+    margin-top: 8px;
+  }
+  #keyboard-hint kbd {
+    background: #f0f0f0;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-family: inherit;
+    color: #222;
+  }
+
+  /* ── Sign-in overlay ── */
+  #signin-overlay {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  #signin-box {
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    padding: 40px 44px;
+    text-align: center;
+    max-width: 380px;
+    width: 100%;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+  }
+  #signin-box h2, .signin-box-inner h2 { font-size: 16px; color: #111; margin-bottom: 10px; }
+  #signin-box p, .signin-box-inner p  { font-size: 12px; color: #555; margin-bottom: 24px; line-height: 1.6; }
+  .signin-box-inner {
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    padding: 40px 44px;
+    text-align: center;
+    max-width: 380px;
+    width: 100%;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+  }
+  #email-input {
+    width: 100%;
+    background: #fff;
+    border: 1px solid #bbb;
+    border-radius: 5px;
+    color: #111;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 9px 12px;
+    margin-bottom: 14px;
+    outline: none;
+  }
+  #email-input:focus { border-color: #0066cc; }
+  #btn-signin {
+    width: 100%;
+    background: #0055aa;
+    border: 1px solid #0044aa;
+    border-radius: 5px;
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 10px;
+    cursor: pointer;
+  }
+  #btn-signin:hover { background: #0066cc; }
+  #user-badge {
+    font-size: 11px;
+    color: #555;
+    margin-left: 10px;
+  }
+  #user-badge span { color: #7af; }
+</style>
+</head>
+<body>
+
+<!-- Sign-in overlay -->
+<div id="signin-overlay">
+  <!-- Step 1: study password -->
+  <div id="signin-box" id="password-box">
+    <h2>EEG Spike Annotator — PAV084</h2>
+    <p>Enter the study password to continue.</p>
+    <input type="password" id="password-input" placeholder="Study password" />
+    <div id="password-error" style="color:#f77;font-size:11px;margin-bottom:8px;display:none;">Incorrect password.</div>
+    <button id="btn-password">Continue →</button>
+  </div>
+  <!-- Step 2: email -->
+  <div id="email-box" style="display:none;" class="signin-box-inner">
+    <h2>EEG Spike Annotator — PAV084</h2>
+    <p>Enter your email to begin or resume your session.<br>Your progress is saved automatically.</p>
+    <input type="email" id="email-input" placeholder="your@email.com" autocomplete="email" />
+    <div id="email-error" style="color:#f77;font-size:11px;margin-bottom:8px;display:none;">That email is not on the study list.</div>
+    <button id="btn-signin">Start →</button>
+  </div>
+</div>
+
+<div id="config-banner">
+  ⚠️ Set <code>GITHUB_RAW_BASE</code> at the top of the &lt;script&gt; to your GitHub raw URL before deploying.
+</div>
+
+<div id="header">
+  <div>
+    <span id="title">EEG Spike Annotator — PAV084</span>
+    <span id="clip-label"></span>
+    <span id="user-badge"></span>
+  </div>
+  <div id="clip-info">Loading…</div>
+</div>
+
+<div id="progress-track">
+  <div id="progress-fill"></div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="eeg"></canvas>
+</div>
+
+<div id="legend">
+  <div class="leg"><div class="leg-swatch" style="background:#111;border-radius:2px;height:3px;width:18px;"></div> EEG</div>
+  <div class="leg"><div class="leg-swatch" style="background:#cc0000"></div> Spike marker</div>
+</div>
+
+<div id="controls">
+  <button class="btn" id="btn-prev">◀ Prev</button>
+  <button class="btn" id="btn-next">Next ▶</button>
+  <button class="btn" id="btn-no-spikes">✓ No Spikes</button>
+  <div id="spacer"></div>
+  <span id="gain-label">Gain: 1.0×</span>
+  <button class="btn" id="btn-gain-up">Gain +</button>
+  <button class="btn" id="btn-gain-down">Gain −</button>
+  <button class="btn" id="btn-gain-reset">Reset</button>
+  <div id="spacer"></div>
+  <span id="ann-count">0 spikes</span>
+  <button class="btn primary" id="btn-export">⬇ Export CSV</button>
+</div>
+
+<div id="status">Initializing…</div>
+<div id="keyboard-hint">
+  <kbd>←</kbd><kbd>→</kbd> navigate &nbsp;|&nbsp;
+  <kbd>↑</kbd><kbd>↓</kbd> gain &nbsp;|&nbsp;
+  click waveform to mark spike &nbsp;|&nbsp;
+  click existing marker to remove &nbsp;|&nbsp;
+  <kbd>N</kbd> no spikes
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+//  CONFIGURATION
+// ═══════════════════════════════════════════════════════════════════════════
+// PAV084 clips, served from the PAV084 annotations repo (same pattern as
+// PAV083). If you name the GitHub repo something other than
+// stim_spike_annotations_PAV084, update this URL to match.
+const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/erinconrad/stim_spike_annotations_PAV084/main/clips/';
+
+const STUDY_PASSWORD = 'aim1';   // shared with annotators
+
+const ALLOWED_EMAILS = [                         // only these emails may sign in
+  'erin.conrad2@pennmedicine.upenn.edu',
+  'saurabh.r.sinha@pennmedicine.upenn.edu',
+];
+
+const SYNC_EVERY_N  = 1;   // save to server every N clips reviewed
+
+// ═══════════════════════════════════════════════════════════════════════════
+
+const CHUNK_LEN        = 10000;
+const SAMPLE_RATE      = 1000;
+const CANVAS_HEIGHT    = 420;
+const PAD_TOP          = 24;
+const PAD_BOTTOM       = 42;
+const PAD_LEFT         = 72;
+const SNAP_THRESH_PX   = 60;   // max vertical pixels from line to register click
+const DESELECT_DIST_PX = 10;   // horizontal pixels near existing marker to deselect
+const GAIN_STEP        = 1.6;
+const DEFAULT_HALF_UV  = 1500;  // default Y-axis half-range in µV (shows ±1500 µV at gain=1)
+
+const canvas = document.getElementById('eeg');
+const ctx    = canvas.getContext('2d');
+
+let clips       = [];
+let currentIdx  = 0;
+let eegData     = null;   // Float32Array
+let stimFlg     = null;   // Uint8Array
+let annotations = {};     // { filename: [sampleIdx, ...] }
+let reviewed    = {};     // { filename: true }
+let gain        = 1.0;
+let dataMin     = 0;
+let dataMax     = 1;
+let loading     = false;
+let currentUser = null;   // email string
+
+function storageKey(type) {
+  return `eeg_${type}_${currentUser}`;
+}
+
+// ─── Initialization ────────────────────────────────────────────────────────
+
+function init() {
+  const isPlaceholder = GITHUB_RAW_BASE.includes('YOUR_USER');
+  if (isPlaceholder) {
+    document.getElementById('config-banner').classList.add('visible');
+  }
+
+  // Auto sign-in if returning user (password already verified this session)
+  const savedUser = localStorage.getItem('eeg_current_user');
+  if (savedUser && ALLOWED_EMAILS.includes(savedUser)) {
+    signIn(savedUser);
+  } else {
+    document.getElementById('signin-overlay').style.display = 'flex';
+  }
+}
+
+function checkPassword() {
+  const val = document.getElementById('password-input').value;
+  if (val === STUDY_PASSWORD) {
+    document.getElementById('signin-box').style.display    = 'none';
+    document.getElementById('email-box').style.display     = 'block';
+    document.getElementById('password-error').style.display = 'none';
+    setTimeout(() => document.getElementById('email-input').focus(), 50);
+  } else {
+    document.getElementById('password-error').style.display = 'block';
+  }
+}
+
+async function startApp() {
+  loadAnnotations();
+  loadReviewed();
+  resizeCanvas();
+
+  setStatus('Fetching manifest.json…');
+  try {
+    const res = await fetch(GITHUB_RAW_BASE + 'manifest.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status} — check GITHUB_RAW_BASE`);
+    clips = await res.json();
+    if (!Array.isArray(clips) || clips.length === 0) throw new Error('manifest.json is empty or malformed');
+    setStatus(`${clips.length} clips loaded.`);
+    // Resume at first unreviewed clip
+    const firstUnreviewed = clips.findIndex(f => !reviewed[f]);
+    await loadClip(firstUnreviewed === -1 ? 0 : firstUnreviewed);
+  } catch (err) {
+    setStatus('⚠ ' + err.message);
+  }
+}
+
+function signIn(email) {
+  email = email.trim().toLowerCase();
+  if (!email) return;
+  if (!ALLOWED_EMAILS.includes(email)) {
+    document.getElementById('email-error').style.display = 'block';
+    return;
+  }
+  currentUser = email;
+  localStorage.setItem('eeg_current_user', email);
+  document.getElementById('signin-overlay').style.display = 'none';
+  document.getElementById('user-badge').innerHTML =
+    `Signed in as <span>${email}</span> — <a href="#" id="btn-signout" style="color:#555;text-decoration:none;">sign out</a>`;
+  document.getElementById('btn-signout').onclick = (e) => {
+    e.preventDefault();
+    localStorage.removeItem('eeg_current_user');
+    location.reload();
+  };
+  startApp();
+}
+
+function resizeCanvas() {
+  canvas.width  = Math.min(window.innerWidth - 36, 1440);
+  canvas.height = CANVAS_HEIGHT;
+}
+
+// ─── Load & parse clip ─────────────────────────────────────────────────────
+
+async function loadClip(idx) {
+  if (idx < 0 || idx >= clips.length || loading) return;
+  loading    = true;
+  currentIdx = idx;
+  const fname = clips[idx];
+
+  updateHeader();
+  setStatus(`Loading ${fname}…`);
+
+  try {
+    const res = await fetch(GITHUB_RAW_BASE + fname);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    parseCSV(text);
+    setStatus('');
+    draw();
+  } catch (err) {
+    setStatus('⚠ Error loading clip: ' + err.message);
+  } finally {
+    loading = false;
+  }
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const n     = lines.length;
+  eegData = new Float32Array(n);
+  stimFlg = new Uint8Array(n);
+
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const comma = lines[i].indexOf(',');
+    const v = parseFloat(lines[i].substring(0, comma));
+    eegData[i] = v;
+    stimFlg[i] = parseInt(lines[i].substring(comma + 1)) || 0;
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  dataMin = mn;
+  dataMax = mx;
+}
+
+// ─── Coordinate helpers ────────────────────────────────────────────────────
+
+function dataYToPx(val) {
+  const halfRange = DEFAULT_HALF_UV / gain;
+  const drawH     = canvas.height - PAD_TOP - PAD_BOTTOM;
+  return PAD_TOP + drawH * (1 - (val + halfRange) / (halfRange * 2));
+}
+
+function pxToSampleIdx(px) {
+  const plotW = canvas.width - PAD_LEFT;
+  return Math.max(0, Math.min(CHUNK_LEN - 1, Math.round((px - PAD_LEFT) / plotW * (CHUNK_LEN - 1))));
+}
+
+function sampleToPx(s) {
+  return PAD_LEFT + s / (CHUNK_LEN - 1) * (canvas.width - PAD_LEFT);
+}
+
+// ─── Drawing ───────────────────────────────────────────────────────────────
+
+function draw() {
+  if (!eegData) return;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Y-axis ──
+  const halfRange = DEFAULT_HALF_UV / gain;
+  const visMin    = -halfRange;
+  const visMax    =  halfRange;
+  const plotH     = H - PAD_TOP - PAD_BOTTOM;
+  const plotW     = W - PAD_LEFT;
+
+  // Nice tick spacing
+  function niceStep(range) {
+    const rough = range / 5;
+    const mag   = Math.pow(10, Math.floor(Math.log10(Math.abs(rough) || 1)));
+    const norm  = rough / mag;
+    return (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  }
+  const step      = niceStep(visMax - visMin);
+  const tickStart = Math.ceil(visMin / step) * step;
+
+  ctx.font      = '12px Courier New';
+  ctx.textAlign = 'right';
+
+  for (let v = tickStart; v <= visMax + step * 0.01; v += step) {
+    const y = dataYToPx(v);
+    if (y < PAD_TOP - 1 || y > H - PAD_BOTTOM + 1) continue;
+
+    // Grid line across plot area
+    ctx.strokeStyle = '#e8e8e8';
+    ctx.lineWidth   = 1;
+    ctx.beginPath(); ctx.moveTo(PAD_LEFT, y); ctx.lineTo(W, y); ctx.stroke();
+
+    // Tick mark
+    ctx.strokeStyle = '#999';
+    ctx.beginPath(); ctx.moveTo(PAD_LEFT - 4, y); ctx.lineTo(PAD_LEFT, y); ctx.stroke();
+
+    // Label
+    ctx.fillStyle = '#333';
+    const label   = Math.round(v).toString();
+    ctx.fillText(label, PAD_LEFT - 6, y + 3);
+  }
+
+  // Y-axis label (µV)
+  ctx.save();
+  ctx.translate(10, PAD_TOP + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign  = 'center';
+  ctx.fillStyle  = '#333';
+  ctx.font       = '12px Courier New';
+  ctx.fillText('µV', 0, 0);
+  ctx.restore();
+
+  // Zero line
+  const zeroY = dataYToPx(0);
+  if (zeroY > PAD_TOP && zeroY < H - PAD_BOTTOM) {
+    ctx.strokeStyle = '#bbb';
+    ctx.lineWidth   = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(PAD_LEFT, zeroY); ctx.lineTo(W, zeroY); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // ── Vertical dotted grid lines at each second ──
+  ctx.strokeStyle = '#ccc';
+  ctx.lineWidth   = 1;
+  ctx.setLineDash([3, 4]);
+  for (let t = 1; t < 10; t++) {   // skip 0 and 10 (at axis borders)
+    const x = PAD_LEFT + t / 10 * plotW;
+    ctx.beginPath(); ctx.moveTo(x, PAD_TOP); ctx.lineTo(x, H - PAD_BOTTOM); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // ── X-axis ticks & labels ──
+  ctx.fillStyle = '#333';
+  ctx.font      = '12px Courier New';
+  ctx.textAlign = 'center';
+  for (let t = 0; t <= 10; t++) {
+    const x = PAD_LEFT + t / 10 * plotW;
+    ctx.strokeStyle = '#999';
+    ctx.lineWidth   = 1;
+    ctx.beginPath(); ctx.moveTo(x, H - PAD_BOTTOM); ctx.lineTo(x, H - PAD_BOTTOM + 4); ctx.stroke();
+    ctx.fillStyle = '#333';
+    ctx.fillText(t, x, H - PAD_BOTTOM + 15);
+  }
+  // X-axis label
+  ctx.fillStyle = '#555';
+  ctx.fillText('Time (s)', PAD_LEFT + plotW / 2, H - 3);
+  ctx.textAlign = 'left';
+
+  // EEG waveform
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth   = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i < CHUNK_LEN; i++) {
+    const x = sampleToPx(i);
+    const y = dataYToPx(eegData[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Spike markers
+  const anns = annotations[clips[currentIdx]] || [];
+  for (const sIdx of anns) {
+    const x = sampleToPx(sIdx);
+    const y = dataYToPx(eegData[sIdx]);
+
+    // Vertical tick line
+    ctx.strokeStyle = 'rgba(200, 0, 0, 0.8)';
+    ctx.lineWidth   = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14);
+    ctx.stroke();
+
+    // Dot
+    ctx.fillStyle = '#cc0000';
+    ctx.beginPath();
+    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Triangle pointer above
+    ctx.fillStyle = 'rgba(180, 0, 0, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 16);
+    ctx.lineTo(x + 5, y - 16);
+    ctx.lineTo(x, y - 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  updateAnnotationCount();
+}
+
+// ─── Click annotation ──────────────────────────────────────────────────────
+
+canvas.addEventListener('click', (e) => {
+  if (!eegData || loading) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const px   = (e.clientX - rect.left) * (canvas.width  / rect.width);
+  const py   = (e.clientY - rect.top)  * (canvas.height / rect.height);
+
+  const sIdx   = pxToSampleIdx(px);
+  const lineY  = dataYToPx(eegData[sIdx]);
+  const distY  = Math.abs(py - lineY);
+
+  const fname = clips[currentIdx];
+  if (!annotations[fname]) annotations[fname] = [];
+  const anns = annotations[fname];
+
+  // Check for nearby existing marker (deselect)
+  const nearIdx = anns.findIndex(s => Math.abs(sampleToPx(s) - px) <= DESELECT_DIST_PX);
+  if (nearIdx !== -1) {
+    anns.splice(nearIdx, 1);
+    saveAnnotations();
+    draw();
+    return;
+  }
+
+  // Only register if close enough to the waveform
+  if (distY > SNAP_THRESH_PX) return;
+
+  anns.push(sIdx);
+  anns.sort((a, b) => a - b);
+  reviewed[fname] = true;
+  saveAnnotations();
+  saveReviewed();
+  maybeSyncToServer();
+  draw();
+});
+
+// ─── Keyboard ──────────────────────────────────────────────────────────────
+
+document.addEventListener('keydown', (e) => {
+  switch (e.key) {
+    case 'ArrowRight': e.preventDefault(); goNext(); break;
+    case 'ArrowLeft':  e.preventDefault(); goPrev(); break;
+    case 'ArrowUp':    e.preventDefault(); setGain(gain * GAIN_STEP); break;
+    case 'ArrowDown':  e.preventDefault(); setGain(gain / GAIN_STEP); break;
+    case 'n': case 'N': markNoSpikes(); break;
+  }
+});
+
+// ─── Navigation ────────────────────────────────────────────────────────────
+
+function goNext() {
+  if (currentIdx >= clips.length - 1) return;
+  const fname = clips[currentIdx];
+  if (!reviewed[fname]) {
+    const ok = confirm('You haven\'t marked any spikes or clicked "No Spikes" for this clip. Move on anyway?');
+    if (!ok) return;
+  }
+  loadClip(currentIdx + 1);
+}
+function goPrev() { if (currentIdx > 0) loadClip(currentIdx - 1); }
+
+// ─── Gain ──────────────────────────────────────────────────────────────────
+
+function setGain(g) {
+  gain = Math.min(Math.max(g, 0.005), 5000);
+  document.getElementById('gain-label').textContent = 'Gain: ' + (gain < 10 ? gain.toFixed(1) : Math.round(gain)) + '×';
+  draw();
+}
+
+// ─── Persistence ───────────────────────────────────────────────────────────
+
+let reviewedSinceLastSync = 0;
+
+function saveAnnotations() {
+  try { localStorage.setItem(storageKey('annotations'), JSON.stringify(annotations)); } catch(e) {}
+}
+
+async function syncToServer() {
+  const nReviewed = Object.keys(reviewed).length;
+  const nSpikes   = Object.values(annotations).reduce((s, a) => s + a.length, 0);
+  try {
+    await fetch('/api/save-annotation', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password:      STUDY_PASSWORD,
+        user:          currentUser,
+        clipsTotal:    clips.length,
+        clipsReviewed: nReviewed,
+        totalSpikes:   nSpikes,
+        annotations,
+        reviewed,
+        timestamp:     new Date().toISOString(),
+      }),
+    });
+  } catch(e) { /* silently fail — localStorage is source of truth */ }
+}
+
+function maybeSyncToServer() {
+  reviewedSinceLastSync++;
+  if (reviewedSinceLastSync >= SYNC_EVERY_N) {
+    reviewedSinceLastSync = 0;
+    syncToServer();
+  }
+}
+
+function loadAnnotations() {
+  try {
+    const raw = localStorage.getItem(storageKey('annotations'));
+    if (raw) annotations = JSON.parse(raw);
+  } catch(e) {}
+}
+
+function saveReviewed() {
+  try { localStorage.setItem(storageKey('reviewed'), JSON.stringify(reviewed)); } catch(e) {}
+}
+
+function loadReviewed() {
+  try {
+    const raw = localStorage.getItem(storageKey('reviewed'));
+    if (raw) reviewed = JSON.parse(raw);
+  } catch(e) {}
+}
+
+function markNoSpikes() {
+  if (!clips.length) return;
+  const fname = clips[currentIdx];
+  reviewed[fname] = true;
+  if (!annotations[fname]) annotations[fname] = [];
+  saveReviewed();
+  saveAnnotations();
+  maybeSyncToServer();
+  draw();
+  goNext();
+}
+
+// ─── Export ────────────────────────────────────────────────────────────────
+
+function exportCSV() {
+  const rows = ['clip_name,spike_sample_in_clip,spike_time_s'];
+  // Include all reviewed clips; no-spike clips get a single row with empty spike fields
+  for (const fname of Object.keys(reviewed)) {
+    const clipName = fname.replace('.csv', '');
+    const anns = annotations[fname] || [];
+    if (anns.length > 0) {
+      for (const s of anns) {
+        rows.push(`${clipName},${s},${(s / SAMPLE_RATE).toFixed(4)}`);
+      }
+    } else {
+      rows.push(`${clipName},,`);
+    }
+  }
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = 'spike_annotations.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+// ─── UI helpers ────────────────────────────────────────────────────────────
+
+function updateHeader() {
+  document.getElementById('clip-label').textContent = clips[currentIdx] || '';
+  const nReviewed = Object.keys(reviewed).length;
+  document.getElementById('clip-info').textContent =
+    `Clip ${currentIdx + 1} / ${clips.length} — ${nReviewed} reviewed`;
+  const pct = clips.length ? (nReviewed / clips.length * 100) : 0;
+  document.getElementById('progress-fill').style.width = pct.toFixed(2) + '%';
+}
+
+function updateAnnotationCount() {
+  const n = (annotations[clips[currentIdx]] || []).length;
+  document.getElementById('ann-count').textContent = n + (n === 1 ? ' spike' : ' spikes');
+}
+
+function setStatus(msg) {
+  document.getElementById('status').textContent = msg;
+}
+
+// ─── Button wiring ─────────────────────────────────────────────────────────
+
+document.getElementById('btn-password').onclick = checkPassword;
+document.getElementById('password-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkPassword(); });
+document.getElementById('btn-signin').onclick = () => signIn(document.getElementById('email-input').value);
+document.getElementById('email-input').addEventListener('keydown', e => { if (e.key === 'Enter') signIn(e.target.value); });
+
+document.getElementById('btn-prev').onclick      = goPrev;
+document.getElementById('btn-next').onclick      = goNext;
+document.getElementById('btn-gain-up').onclick   = () => setGain(gain * GAIN_STEP);
+document.getElementById('btn-gain-down').onclick = () => setGain(gain / GAIN_STEP);
+document.getElementById('btn-gain-reset').onclick= () => setGain(1.0);
+document.getElementById('btn-no-spikes').onclick = markNoSpikes;
+document.getElementById('btn-export').onclick    = exportCSV;
+
+window.addEventListener('resize', () => { resizeCanvas(); draw(); });
+window.addEventListener('pagehide', () => { if (currentUser) syncToServer(); });
+
+// ─── Go ────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
