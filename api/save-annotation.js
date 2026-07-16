@@ -44,7 +44,9 @@ module.exports = async function handler(req, res) {
   // Read-write token: the OIDC-managed store connection reserves the BLOB_*
   // names, so the token is supplied via ANNOT_BLOB_RW_TOKEN (a name we control).
   // Falls back to BLOB_READ_WRITE_TOKEN if that ever becomes available.
-  const token = process.env.ANNOT_BLOB_RW_TOKEN || process.env.BLOB_READ_WRITE_TOKEN;
+  const token = process.env.ANNOTBLOB_READ_WRITE_TOKEN
+             || process.env.ANNOT_BLOB_RW_TOKEN
+             || process.env.BLOB_READ_WRITE_TOKEN;
   try {
     await put(filename, JSON.stringify({ ...data, savedAt: new Date().toISOString() }), {
       access: 'public',
