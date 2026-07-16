@@ -20,19 +20,7 @@ module.exports = async function handler(req, res) {
   const sent = (data.password ?? '').toString().trim();
   const want = (process.env.STUDY_PASSWORD ?? '').toString().trim();
   if (sent !== want) {
-    // TEMP DIAGNOSTIC (no secrets leaked — types/lengths/flags only). Remove
-    // once storage is confirmed working.
-    return res.status(401).json({
-      error: 'Unauthorized',
-      diag: {
-        bodyType: typeof req.body,
-        sawPassword: 'password' in data,
-        sentLen: sent.length,
-        envSet: process.env.STUDY_PASSWORD != null,
-        envLen: want.length,
-        matches: sent === want,
-      },
-    });
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
   const allowed = (process.env.ALLOWED_EMAILS || '').split(',').map(e => e.trim().toLowerCase());
@@ -41,9 +29,9 @@ module.exports = async function handler(req, res) {
   }
 
   const filename = `${BLOB_PREFIX}${data.user.replace('@', '_at_')}.json`;
-  // Read-write token: the OIDC-managed store connection reserves the BLOB_*
-  // names, so the token is supplied via ANNOT_BLOB_RW_TOKEN (a name we control).
-  // Falls back to BLOB_READ_WRITE_TOKEN if that ever becomes available.
+  // Read-write token for the connected public Blob store. The store connection
+  // creates ANNOTBLOB_READ_WRITE_TOKEN (custom prefix, since the default BLOB_*
+  // names were already taken); the older names are kept as fallbacks.
   const token = process.env.ANNOTBLOB_READ_WRITE_TOKEN
              || process.env.ANNOT_BLOB_RW_TOKEN
              || process.env.BLOB_READ_WRITE_TOKEN;
@@ -55,25 +43,8 @@ module.exports = async function handler(req, res) {
       token,
     });
   } catch (err) {
-    // TEMP DIAGNOSTIC — surface the real Blob error (no secret leaked; we only
-    // report whether a token was present and its prefix/length). Remove once
-    // storage is confirmed working.
-    console.error('DIAG blob_put_failed:', String(err && err.message || err), {
-      annotTokenSet: process.env.ANNOT_BLOB_RW_TOKEN != null,
-      fallbackTokenSet: process.env.BLOB_READ_WRITE_TOKEN != null,
-      tokenLen: token ? token.length : 0,
-      tokenPrefix: token ? token.slice(0, 12) : null,
-    });
-    return res.status(500).json({
-      error: 'blob_put_failed',
-      message: String(err && err.message || err),
-      diag: {
-        annotTokenSet: process.env.ANNOT_BLOB_RW_TOKEN != null,
-        fallbackTokenSet: process.env.BLOB_READ_WRITE_TOKEN != null,
-        tokenLen: token ? token.length : 0,
-        tokenPrefix: token ? token.slice(0, 12) : null,
-      },
-    });
+    console.error('save-annotation blob put failed:', String(err && err.message || err));
+    return res.status(500).json({ error: 'save_failed' });
   }
 
   return res.status(200).json({ success: true });

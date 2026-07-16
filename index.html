@@ -679,7 +679,7 @@ async function syncToServer() {
   const nReviewed = Object.keys(reviewed).length;
   const nSpikes   = Object.values(annotations).reduce((s, a) => s + a.length, 0);
   try {
-    await fetch('/api/save-annotation', {
+    const res = await fetch('/api/save-annotation', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -693,7 +693,17 @@ async function syncToServer() {
         timestamp:     new Date().toISOString(),
       }),
     });
-  } catch(e) { /* silently fail — localStorage is source of truth */ }
+    // Don't let a server-side failure hide: the UI would otherwise look fine
+    // while nothing is being saved to the server. localStorage is still the
+    // local source of truth, but the annotator needs to KNOW the sync failed.
+    if (!res.ok) {
+      console.error('save-annotation failed:', res.status);
+      setStatus(`⚠ Server save failed (HTTP ${res.status}) — progress saved locally only`);
+    }
+  } catch(e) {
+    console.error('save-annotation error:', e);
+    setStatus('⚠ Server save failed (network) — progress saved locally only');
+  }
 }
 
 function maybeSyncToServer() {

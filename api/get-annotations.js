@@ -4,7 +4,14 @@ const { list } = require('@vercel/blob');
 const BLOB_PREFIX = 'annotations_PAV084/';
 
 module.exports = async function handler(req, res) {
-  if (req.query.password !== process.env.ADMIN_PASSWORD) {
+  // Fail CLOSED: if ADMIN_PASSWORD isn't configured, do not fall through to an
+  // open endpoint (undefined === undefined would otherwise allow no-password
+  // access). Also require a non-empty password in the query.
+  const admin = process.env.ADMIN_PASSWORD;
+  if (!admin) {
+    return res.status(500).json({ error: 'Admin access not configured' });
+  }
+  if (!req.query.password || req.query.password !== admin) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
