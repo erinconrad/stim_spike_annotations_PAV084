@@ -8,7 +8,11 @@ module.exports = async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const { blobs } = await list({ prefix: BLOB_PREFIX });
+  // Token via ANNOT_BLOB_RW_TOKEN (the OIDC-managed store reserves BLOB_* names).
+  const { blobs } = await list({
+    prefix: BLOB_PREFIX,
+    token: process.env.ANNOT_BLOB_RW_TOKEN || process.env.BLOB_READ_WRITE_TOKEN,
+  });
 
   const results = [];
   for (const blob of blobs) {
