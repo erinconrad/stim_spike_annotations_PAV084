@@ -44,12 +44,29 @@ module.exports = async function handler(req, res) {
   // Read-write token: the OIDC-managed store connection reserves the BLOB_*
   // names, so the token is supplied via ANNOT_BLOB_RW_TOKEN (a name we control).
   // Falls back to BLOB_READ_WRITE_TOKEN if that ever becomes available.
-  await put(filename, JSON.stringify({ ...data, savedAt: new Date().toISOString() }), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    token: process.env.ANNOT_BLOB_RW_TOKEN || process.env.BLOB_READ_WRITE_TOKEN,
-  });
+  const token = process.env.ANNOT_BLOB_RW_TOKEN || process.env.BLOB_READ_WRITE_TOKEN;
+  try {
+    await put(filename, JSON.stringify({ ...data, savedAt: new Date().toISOString() }), {
+      access: 'public',
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      token,
+    });
+  } catch (err) {
+    // TEMP DIAGNOSTIC — surface the real Blob error (no secret leaked; we only
+    // report whether a token was present and its prefix/length). Remove once
+    // storage is confirmed working.
+    return res.status(500).json({
+      error: 'blob_put_failed',
+      message: String(err && err.message || err),
+      diag: {
+        annotTokenSet: process.env.ANNOT_BLOB_RW_TOKEN != null,
+        fallbackTokenSet: process.env.BLOB_READ_WRITE_TOKEN != null,
+        tokenLen: token ? token.length : 0,
+        tokenPrefix: token ? token.slice(0, 12) : null,
+      },
+    });
+  }
 
   return res.status(200).json({ success: true });
 };
