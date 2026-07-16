@@ -9,10 +9,30 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const data = req.body;
+  // Robust body parse: Vercel usually auto-parses JSON, but if the body arrives
+  // as a raw string (or not parsed), req.body.password would be undefined.
+  let data = req.body;
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch (e) { data = {}; }
+  }
+  if (!data || typeof data !== 'object') data = {};
 
-  if (data.password !== process.env.STUDY_PASSWORD) {
-    return res.status(401).json({ error: 'Unauthorized' });
+  const sent = (data.password ?? '').toString().trim();
+  const want = (process.env.STUDY_PASSWORD ?? '').toString().trim();
+  if (sent !== want) {
+    // TEMP DIAGNOSTIC (no secrets leaked — types/lengths/flags only). Remove
+    // once storage is confirmed working.
+    return res.status(401).json({
+      error: 'Unauthorized',
+      diag: {
+        bodyType: typeof req.body,
+        sawPassword: 'password' in data,
+        sentLen: sent.length,
+        envSet: process.env.STUDY_PASSWORD != null,
+        envLen: want.length,
+        matches: sent === want,
+      },
+    });
   }
 
   const allowed = (process.env.ALLOWED_EMAILS || '').split(',').map(e => e.trim().toLowerCase());
